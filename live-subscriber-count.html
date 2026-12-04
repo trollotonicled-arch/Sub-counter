@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Subscriber Count</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a broadcast control room: calm, exact, live
+   IDEA: a studio tally board with one rolling counter, then a graphics-desk report
+   PICTURE: the big rolling count; under it the subscriber history line
+   COLOUR and TYPE: charcoal board, white or charcoal page, tally red only for live; Archivo throughout
+   LAYOUT: board (count, milestone, live stats) > comparisons > history > day table > churn > log and data */
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#0b0b0c);--card:light-dark(#fff,#18181a);--ink:light-dark(#141414,#efefef);--mute:light-dark(#5e5e5e,#9c9c9c);--grid:light-dark(#e7e7e7,#2a2a2c);--axis:light-dark(#c2c2c2,#4a4a4c);--ring:light-dark(rgba(11,11,11,.1),rgba(255,255,255,.1));--red:light-dark(#d8231c,#ff4a3d);--gain:light-dark(#257de0,#338ced);--loss:light-dark(#ec4647,#eb6263);--up:light-dark(#006c10,#53c556);--dn:light-dark(#b8262a,#ff8080)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto}.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.01em;margin:0 0 16px;text-wrap:balance}h3{font-size:18px;margin:28px 0 10px}
+.small{font-size:14px;color:var(--mute)}.card{background:var(--card);border:1px solid var(--ring);border-radius:14px}a{color:var(--gain)}
+.btn{font:600 15px/1 Archivo,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid transparent;background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.ghost{background:transparent;color:inherit;border-color:var(--axis)}
+[hidden]{display:none!important}:focus-visible{outline:3px solid var(--gain);outline-offset:2px}.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.up{color:var(--up)}.dn{color:var(--dn)}
+</style>
+</head>
+<body>
+
+<section class="hero">
+<style>
+.hero{color-scheme:dark;background:#121214;color:var(--ink)}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding:14px max(5vw,16px);border-bottom:1px solid #26262a}
+.who{display:flex;align-items:center;gap:12px;flex:1 1 240px}
+.av{width:44px;height:44px;border-radius:50%;background:#2a2a2e;flex:none;overflow:hidden;display:grid;place-items:center;font-weight:700}.av img{width:100%;height:100%;object-fit:cover}
+.nm{font-weight:700;font-size:17px;line-height:1.2}.hd{font-size:14px;color:var(--mute)}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.dot{width:9px;height:9px;border-radius:50%;background:#55555a;flex:none}.dot.on{background:var(--red);box-shadow:0 0 0 4px rgba(255,74,61,.25)}
+.acts{display:flex;gap:8px}
+.demo{background:var(--red);color:#fff;padding:10px max(5vw,16px);font-size:15px;font-weight:500}
+.demo button{font:inherit;font-weight:700;color:#fff;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:32px;padding:0 4px}
+.err{background:#3a1515;color:#ffc2c2;padding:12px max(5vw,16px);font-size:15px}
+.board{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:end;padding:clamp(24px,4vw,52px) max(5vw,16px) clamp(28px,5vw,60px)}
+.lbl{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
+.tally{background:var(--red);color:#fff;font-size:13px;font-weight:700;padding:3px 9px;border-radius:4px}
+.odo{display:flex;font-weight:800;font-size:150px;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;height:1em;overflow:hidden;margin:14px 0 12px;white-space:nowrap}
+.dg{display:block;height:1em;overflow:hidden}.rl{display:flex;flex-direction:column;transition:transform .9s cubic-bezier(.2,.8,.2,1)}.rl span,.sp{display:block;height:1em}.odo.wait{color:#34343a}
+.note{margin:0;font-size:14px;color:var(--mute);max-width:62ch}
+.ms{background:#1c1c1f;border:1px solid #2a2a2e;border-radius:14px;padding:18px}
+.msTop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px;color:var(--mute)}.msTop b{color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+.track{height:10px;border-radius:5px;background:#2e2e33;margin:12px 0 10px;overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--red);border-radius:5px;transition:width .9s}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 0}
+.mini dt{font-size:13px;color:var(--mute)}.mini dd{margin:2px 0 0;font-size:clamp(17px,2vw,22px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:860px){.board{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top">
+  <div class="who"><div class="av" id="av" aria-hidden="true"></div><div><div class="nm" id="chName">Your channel</div><div class="hd" id="chHandle">Not connected yet</div></div></div>
+  <div class="status" role="status"><span class="dot" id="dot"></span><span id="stat">Not connected</span></div>
+  <div class="acts"><button class="btn ghost" id="pauseBtn" hidden>Pause</button><button class="btn ghost" id="setupBtn">Setup</button></div>
+</header>
+<div class="demo" id="demoBar" hidden>Demo data: a made-up channel so you can see how everything works. <button id="demoExit">Use my channel</button></div>
+<div class="err" id="err" role="alert" hidden></div>
+<div class="board wrap">
+  <div id="countBox">
+    <div class="lbl"><span class="tally">LIVE</span>Subscribers</div>
+    <div class="odo" id="odo" aria-live="polite">—</div>
+    <p class="note" id="roundNote">Connect your channel below, or preview the dashboard with demo data.</p>
+  </div>
+  <div>
+    <div class="ms">
+      <div class="msTop"><span>Next milestone</span><b id="msNext">—</b></div>
+      <div class="track"><i id="msFill"></i></div>
+      <div class="small" id="msEta">Shows once your count loads</div>
+    </div>
+    <dl class="mini">
+      <div><dt>Total views</dt><dd id="views">—</dd></div>
+      <div><dt>Videos</dt><dd id="vids">—</dd></div>
+      <div><dt>Views per sub</dt><dd id="vps">—</dd></div>
+    </dl>
+  </div>
+</div>
+</section>
+
+<section class="band setup" id="setup" hidden>
+<style>
+.setup{background:var(--card);border-bottom:1px solid var(--ring)}
+.sgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.form{display:grid;gap:14px}.form label{display:grid;gap:6px;font-weight:600;font-size:15px}
+input,select{font:16px Archivo,system-ui,sans-serif;min-height:44px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--axis);background:var(--bg);color:var(--ink);width:100%}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.how summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}.how ol{margin:4px 0 0;padding-left:22px}.how li{margin:6px 0}
+@media(max-width:760px){.sgrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="wrap sgrid">
+  <div>
+    <h2>Connect your channel</h2>
+    <form class="form" id="cfgForm">
+      <label>Channel<input id="fCh" placeholder="@yourhandle or your channel link" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>YouTube Data API key<input id="fKey" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false"></label>
+      <label>Check every<select id="fInt"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></label>
+      <div class="row"><button class="btn" type="submit">Save and go live</button><button class="btn ghost" type="button" id="demoBtn">Preview with demo data</button></div>
+      <p class="small" id="quota"></p>
+    </form>
+  </div>
+  <div>
+    <details class="how" open><summary>Get a free API key (about 5 minutes)</summary><ol>
+      <li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3 in Google Cloud</a>, sign in, and create a project when asked (any name).</li>
+      <li>Press <b>Enable</b>.</li>
+      <li>Go to <b>APIs &amp; Services → Credentials → Create credentials → API key</b>.</li>
+      <li>Edit the key, pick <b>Restrict key</b> under API restrictions, tick <b>YouTube Data API v3</b>, and save.</li>
+      <li>Paste it here. It is kept in this browser and only ever sent to Google.</li>
+    </ol></details>
+    <p class="small">History is recorded while this page is open. To fill in the days before that, import your YouTube Studio export in "Your data" at the bottom.</p>
+  </div>
+</div>
+</section>
+
+<section class="band">
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--ring);border-radius:14px;padding:16px 18px}
+.tl{font-size:14px;color:var(--mute);font-weight:500}
+.tv{font-size:clamp(24px,2.6vw,31px);font-weight:700;line-height:1.15;margin:6px 0 4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ar{font-size:.5em;margin-right:7px;vertical-align:.25em}.ts{font-size:14px;color:var(--mute)}
+.src{font-size:13px;color:var(--mute);margin:12px 0 0}#churnTiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+</style>
+<div class="wrap">
+  <h2>How today compares</h2>
+  <div class="tiles" id="tiles"></div>
+  <p class="src">Your live count against the end of each earlier day. Source: YouTube Data API public statistics, plus your Studio export where imported.</p>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<style>
+.hrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}.hrow h2{margin:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:600 14px Archivo,system-ui,sans-serif;min-height:44px;min-width:54px;padding:0 14px;border-radius:999px;border:1.5px solid var(--axis);background:transparent;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fig{position:relative;min-height:330px}.fig.short{min-height:230px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;overflow:visible}
+.gl{stroke:var(--grid);stroke-width:1}.bl{stroke:var(--axis);stroke-width:1}
+.ax{fill:var(--mute);font-size:12px;font-family:Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ln{fill:none;stroke:var(--gain);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.area{fill:var(--gain);opacity:.09}
+.end{fill:var(--gain);stroke:var(--card);stroke-width:2}.xh{stroke:var(--axis);stroke-width:1;stroke-dasharray:3 3}
+.bgn{fill:var(--gain)}.bls{fill:var(--loss)}.est{opacity:.45}.bh{fill:var(--ink);opacity:.06}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.45;padding:8px 10px;border-radius:8px;white-space:nowrap;transform:translate(-50%,calc(-100% - 12px));z-index:2}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute);font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:0 16px 14px;font-size:13px;color:var(--mute)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.sw.g{background:var(--gain)}.sw.l{background:var(--loss)}.sw.e{background:var(--gain);opacity:.45}
+</style>
+<div class="wrap">
+  <div class="hrow"><h2>Subscriber history</h2>
+    <div class="chips" id="range" aria-label="Time range"><button data-r="24h">24h</button><button data-r="7d">7 days</button><button data-r="30d">30 days</button><button data-r="90d">90 days</button><button data-r="all">All</button></div>
+  </div>
+  <div class="card"><div class="fig" id="lineFig"><svg id="lineSvg" role="img" aria-label="Subscribers over time"></svg><div class="tip" id="tip1" hidden></div><div class="empty" id="lineEmpty" hidden>Collecting history. Points appear as your count changes; keep this page open, or import your Studio export to fill in past days.</div></div></div>
+  <h3>Change each day</h3>
+  <div class="card"><div class="fig short" id="barFig"><svg id="barSvg" role="img" aria-label="Net subscriber change per day"></svg><div class="tip" id="tip2" hidden></div><div class="empty" id="barEmpty" hidden>Daily changes appear after your first full day of history.</div></div>
+    <div class="legend"><span><i class="sw g"></i>More gained than lost</span><span><i class="sw l"></i>More lost than gained</span><span><i class="sw e"></i>Estimated from YouTube's rounded public count</span></div></div>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<style>
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{padding:12px 14px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{font-size:13px;color:var(--mute);font-weight:600}
+tbody tr:last-child td{border-bottom:0}.none{color:var(--mute);text-align:center!important;padding:28px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:10px}}
+</style>
+<div class="wrap">
+  <h2>Day by day</h2>
+  <div class="card scroll"><table><thead><tr><th>Day</th><th>Subscribers</th><th>Change</th><th>% change</th><th>Against 7-day average</th><th>Gained</th><th>Lost</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  <p class="src">≈ means estimated from YouTube's rounded public count. Gained and Lost come from your Studio export.</p>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<style>
+.lead{max-width:70ch;margin:0 0 18px}
+.emptyCard{background:var(--card);border:1.5px dashed var(--axis);border-radius:14px;padding:22px;display:grid;gap:12px;justify-items:start}
+</style>
+<div class="wrap">
+  <h2>Comebacks and churn</h2>
+  <p class="lead">YouTube never tells anyone, you included, which people unsubscribed or came back, so a true chance of someone subscribing again can't be measured. These are the closest real numbers, from your Studio export.</p>
+  <div class="tiles" id="churnTiles" hidden></div>
+  <div class="emptyCard" id="churnEmpty"><span>Import your YouTube Studio export to see subscribers gained and lost each day, your churn rate, and how many people leave for every 100 who join.</span><label class="btn" for="csvIn">Import Studio CSV</label></div>
+  <p class="src" id="churnSrc"></p>
+</div>
+</section>
+
+<section class="band" style="padding-top:0">
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;padding:11px 0;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums}
+.log .lt{color:var(--mute);white-space:nowrap}.log li.none{display:block;border:0}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="wrap two">
+  <div><h2>Live change log</h2><ol class="log" id="log"></ol></div>
+  <div>
+    <h2>Your data</h2>
+    <p class="small">Everything is saved in this browser only. Download a backup now and then, or to move it to another device.</p>
+    <div class="row">
+      <label class="btn ghost" for="csvIn">Import Studio CSV</label><input class="vh" type="file" id="csvIn" accept=".csv,text/csv">
+      <button class="btn ghost" id="expBtn">Download backup</button>
+      <label class="btn ghost" for="bakIn">Restore backup</label><input class="vh" type="file" id="bakIn" accept=".json,application/json">
+      <button class="btn ghost" id="clrBtn">Clear history</button>
+    </div>
+    <p class="small" id="dataMsg" role="status"></p>
+    <details class="how"><summary>Export from YouTube Studio</summary><ol>
+      <li>On a computer, open YouTube Studio, then <b>Analytics → Advanced mode</b>.</li>
+      <li>Pick the <b>Date</b> tab (it may sit under <b>More</b>).</li>
+      <li>Set the table's metrics to <b>Subscribers</b>, <b>Subscribers gained</b> and <b>Subscribers lost</b>.</li>
+      <li>Choose a period (Lifetime works), then <b>Export current view → Comma-separated values</b>.</li>
+      <li>Unzip it and import <b>Table data.csv</b> here.</li>
+    </ol></details>
+  </div>
+</div>
+</section>
+
+<footer class="band" style="padding-top:0"><p class="src wrap">Live numbers: YouTube Data API v3 public statistics. Exact daily numbers: your YouTube Studio export. Nothing leaves this browser except requests to Google.</p></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const nf=new Intl.NumberFormat();
+const fmt=n=>n==null||!isFinite(n)?'—':nf.format(Math.round(n));
+const sgn=n=>n==null||!isFinite(n)?'—':(n>0?'+':n<0?'−':'')+nf.format(Math.abs(Math.round(n)));
+const pctS=p=>{if(p==null||!isFinite(p))return'—';const a=Math.abs(p);return(p>0?'+':p<0?'−':'')+(a<1?a.toFixed(2):a<10?a.toFixed(1):a.toFixed(0))+'%'};
+const sum=a=>a.reduce((s,x)=>s+x,0),avg=a=>a.length?sum(a)/a.length:0;
+const cls=n=>n>0?'up':n<0?'dn':'',arr=n=>n>0?'▲':n<0?'▼':'–';
+const pad=n=>String(n).padStart(2,'0');
+const dk=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const pk=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(k,n)=>{const d=pk(k);d.setDate(d.getDate()+n);return dk(d)};
+const dLab=k=>pk(k).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const tStr=t=>new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const dayFrac=()=>{const n=new Date();return Math.max(.02,(n-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)};
+
+function blank(){return{ch:null,snaps:[],studio:{},log:[]}}
+function load(id){const x=LS.get('lsc:ch:'+id,null);return x&&Array.isArray(x.snaps)?Object.assign(blank(),x):blank()}
+function lastCur(){const p=D.snaps[D.snaps.length-1];return p?{t:p.t,s:p.s,v:p.v,n:p.n,old:true}:null}
+
+let cfg=Object.assign({key:'',ch:'',int:60,id:''},LS.get('lsc:cfg',{}));
+let D=cfg.id?load(cfg.id):blank();
+let cur=lastCur(),demo=false,paused=false,errOn=false,lastFetch=0,nextAt=0,timer=null,demoTimer=null,clrArm=0;
+let range=LS.get('lsc:range','7d'),rows=[],lp=[],lg=null,bp=[],bg=null,odoStr='',hovL=null,hovB=null;
+
+function store(){if(demo||!D.ch)return;const k='lsc:ch:'+D.ch.id;if(!LS.set(k,D)){prune(true);if(!LS.set(k,D))dmsg('Browser storage is full. Download a backup, then clear history.')}}
+function prune(hard){const now=Date.now(),out=[];let last='';for(let i=D.snaps.length-1;i>=0;i--){const p=D.snaps[i],age=now-p.t,b=age<6048e5?'r'+i:age<7776e6?'h'+Math.floor(p.t/36e5):'d'+dk(p.t);if(b!==last){out.push(p);last=b}}D.snaps=out.reverse();if(hard&&D.snaps.length>3000)D.snaps=D.snaps.slice(-3000)}
+
+/* ---------- YouTube ---------- */
+function chParam(raw){const s=(raw||'').trim();let m=s.match(/channel\/(UC[\w-]{22})/)||s.match(/^(UC[\w-]{22})$/);if(m)return['id',m[1]];m=s.match(/@([^\s/?#]+)/);if(m)return['forHandle','@'+decodeURIComponent(m[1])];m=s.match(/\/user\/([^\s/?#]+)/);if(m)return['forUsername',m[1]];m=s.match(/\/c\/([^\s/?#]+)/);if(m)return['forHandle','@'+m[1]];return['forHandle','@'+s.replace(/^@/,'')]}
+async function fetchStats(){
+  const[p,v]=chParam(cfg.ch);let r;
+  try{r=await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&'+p+'='+encodeURIComponent(v)+'&key='+encodeURIComponent(cfg.key))}
+  catch(e){throw new Error("Couldn't reach YouTube. Check your connection, and open this file straight in a browser (some preview windows block outside requests).")}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error('YouTube said: '+String(j.error&&j.error.message||'error '+r.status).replace(/<[^>]+>/g,''));
+  if(!j.items||!j.items.length)throw new Error('No channel found for "'+cfg.ch+'". Try pasting your full channel link.');
+  const it=j.items[0],st=it.statistics||{},sn=it.snippet||{},th=sn.thumbnails||{};
+  return{id:it.id,title:sn.title||'Your channel',handle:sn.customUrl||'',thumb:(th.medium||th.default||{}).url||'',s:st.hiddenSubscriberCount?null:+st.subscriberCount,v:+st.viewCount,n:+st.videoCount,hidden:!!st.hiddenSubscriberCount};
+}
+async function tick(){
+  clearTimeout(timer);if(paused||demo||!cfg.key||!cfg.ch)return;
+  try{
+    const x=await fetchStats();if(demo)return;
+    if(!D.ch||D.ch.id!==x.id){D=load(x.id);cur=lastCur()}
+    D.ch={id:x.id,title:x.title,handle:x.handle,thumb:x.thumb};
+    if(cfg.id!==x.id){cfg.id=x.id;LS.set('lsc:cfg',cfg)}
+    errOn=false;$('err').hidden=true;
+    ingest({t:Date.now(),s:x.s,v:x.v,n:x.n,hidden:x.hidden});
+  }catch(e){errOn=true;$('err').textContent=e.message;$('err').hidden=false}
+  lastFetch=Date.now();nextAt=lastFetch+cfg.int*1000;timer=setTimeout(tick,cfg.int*1000);
+}
+function ingest(x){
+  const last=D.snaps[D.snaps.length-1],ref=cur&&cur.s!=null?cur.s:last?last.s:null;
+  cur=x;
+  if(x.s!=null){
+    if(ref!=null&&ref!==x.s){D.log.unshift({t:x.t,a:ref,b:x.s});if(D.log.length>100)D.log.length=100}
+    if(!last||last.s!==x.s||x.t-last.t>=6e5)D.snaps.push({t:x.t,s:x.s,v:x.v,n:x.n});
+  }
+  prune();store();render();
+}
+
+/* ---------- daily series ---------- */
+function days(){
+  const end={};for(const p of D.snaps)if(p.s!=null)end[dk(p.t)]=p.s;
+  const T=dk(Date.now());if(cur&&cur.s!=null)end[T]=cur.s;
+  const ks=Object.keys(end).concat(Object.keys(D.studio)).sort();if(!ks.length)return[];
+  let k0=ks[0];const lim=addD(T,-3700);if(k0<lim)k0=lim;
+  const out=[];
+  for(let k=k0;k<=T;k=addD(k,1)){const s=D.studio[k];out.push({k,s:end[k]??null,g:s&&s.g!=null?s.g:null,l:s&&s.l!=null?s.l:null,net:s&&s.net!=null?s.net:null,sn:!!(s&&s.net!=null),est:false})}
+  let ai=-1;
+  for(let i=out.length-1;i>=0;i--){
+    const r=out[i];if(r.s!=null){ai=i;continue}if(ai<0)continue;
+    const nx=out[i+1];
+    if(nx.s!=null&&nx.sn){r.s=nx.s-nx.net;ai=i;continue}
+    if(r.sn){ /* last Studio day before a gap: estimate the gap at the recent average */
+      const rec=out.slice(Math.max(0,i-6),i+1).filter(x=>x.sn).map(x=>x.net),a=avg(rec),span=(ai-i-1)+(out[ai].k===T?dayFrac():1);
+      r.s=Math.round(out[ai].s-a*span);
+      for(let m=i+1;m<ai;m++){out[m].s=Math.round(r.s+a*(m-i));out[m].est=true}
+      ai=i;
+    }
+  }
+  for(let i=1;i<out.length;i++){const r=out[i],p=out[i-1];if(!r.sn&&r.s!=null&&p.s!=null){r.net=r.s-p.s;r.est=r.est||p.est||(!demo&&r.s>=1000)}}
+  return out;
+}
+const avgNet=nd=>{const v=rows.slice(-nd-1,-1).filter(r=>r.net!=null).map(r=>r.net);return v.length>=3?avg(v):null};
+
+/* ---------- render ---------- */
+function render(){rows=days();head();setOdo(cur&&cur.s!=null?cur.s:null);side();tiles();drawLine();drawBars();table();churn();logR()}
+function head(){
+  const c=D.ch,av=$('av');$('chName').textContent=c?c.title:'Your channel';$('chHandle').textContent=c?(c.handle||''):'Not connected yet';
+  const src=c&&c.thumb?c.thumb:'';if(av.dataset.src!==src||!src){av.dataset.src=src;av.textContent='';if(src){const im=new Image();im.alt='';im.referrerPolicy='no-referrer';im.src=src;im.onerror=()=>{av.textContent=(c.title||'?').charAt(0).toUpperCase()};av.appendChild(im)}else if(c)av.textContent=(c.title||'?').trim().charAt(0).toUpperCase()}
+  $('pauseBtn').hidden=demo||!cfg.key;$('pauseBtn').textContent=paused?'Resume':'Pause';
+}
+function setOdo(n){
+  const s=n==null?'—':nf.format(n),odo=$('odo');
+  if(s.replace(/\d/g,'0')!==odoStr.replace(/\d/g,'0')){
+    odo.innerHTML=[...s].map(c=>/\d/.test(c)?'<span class="dg"><span class="rl">'+'0123456789'.split('').map(x=>'<span>'+x+'</span>').join('')+'</span></span>':'<span class="sp">'+esc(c)+'</span>').join('');
+    void odo.offsetWidth;
+  }
+  const rl=odo.querySelectorAll('.rl');let i=0;for(const c of s)if(/\d/.test(c))rl[i++].style.transform='translateY('+(-c*10)+'%)';
+  odo.classList.toggle('wait',n==null);odo.setAttribute('aria-label',n==null?'No count yet':s+' subscribers');odoStr=s;fitOdo();
+}
+function fitOdo(){const w=$('countBox').clientWidth;if(w)$('odo').style.fontSize=Math.max(40,Math.min(176,w/(Math.max(4,odoStr.length)*.6)))+'px'}
+function side(){
+  const n=cur&&cur.s!=null?cur.s:null;let note;
+  if(cur&&cur.hidden)note="This channel hides its subscriber count, so YouTube won't share it.";
+  else if(demo)note='Demo numbers tick every few seconds. A real channel over 1,000 subscribers moves in steps, because YouTube rounds public counts to 3 figures.';
+  else if(n==null)note=cfg.key?'Connecting…':'Connect your channel below, or preview the dashboard with demo data.';
+  else if(n>=1000)note=`YouTube rounds public counts to 3 figures, so this moves in steps of ${fmt(10**(String(Math.floor(n)).length-3))}. Your Studio export gives exact daily numbers.`;
+  else note='Exact count: under 1,000 subscribers, YouTube shows every one.';
+  if(cur&&cur.old&&!demo)note='Last saved count, from '+new Date(cur.t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'. '+note;
+  $('roundNote').textContent=note;
+  $('views').textContent=cur?fmt(cur.v):'—';$('vids').textContent=cur?fmt(cur.n):'—';$('vps').textContent=cur&&n?(cur.v/n).toFixed(cur.v/n<100?1:0):'—';
+  if(n==null){$('msNext').textContent='—';$('msFill').style.width='0';$('msEta').textContent='Shows once your count loads';return}
+  const ms=[];for(let e=1;e<=11;e++)for(const b of[1,2,5])ms.push(b*10**e);
+  const nx=ms.find(x=>x>n),pv=ms.filter(x=>x<=n).pop()||0,a=avgNet(30),left=fmt(nx-n)+' to go';
+  $('msNext').textContent=fmt(nx);$('msFill').style.width=((n-pv)/(nx-pv)*100).toFixed(1)+'%';
+  $('msEta').textContent=a==null?left+' · an arrival date appears after a few days of history':a>0?`${left} · about ${eta((nx-n)/a)} at your 30-day pace of ${sgn(a)} a day`:left+" · no arrival date while the count isn't growing";
+}
+function eta(d){if(d<1)return'today';if(d<90){const t=new Date();t.setDate(t.getDate()+Math.ceil(d));return Math.ceil(d)+(Math.ceil(d)===1?' day':' days')+' ('+t.toLocaleDateString(undefined,{day:'numeric',month:'short'})+')'}return d<730?Math.round(d/30.4)+' months':(d/365).toFixed(1)+' years'}
+function tiles(){
+  const T=dk(Date.now()),by={},n=cur&&cur.s!=null?cur.s:null,h=[];for(const r of rows)by[r.k]=r;
+  const tile=(l,main,sub,dir)=>`<div class="tile"><div class="tl">${l}</div><div class="tv ${dir==null?'':cls(dir)}">${dir==null?'':`<span class="ar" aria-hidden="true">${arr(dir)}</span>`}${main}</div><div class="ts">${sub}</div></div>`;
+  const vs=(d,l)=>{const r=by[addD(T,-d)];if(n==null||!r||r.s==null)return tile(l,'—',d===1?'Fills in tomorrow, or import your Studio export':`Needs ${d} days of history`);const x=n-r.s;return tile(l,pctS(r.s?x/r.s*100:null),`${sgn(x)} subscribers since the end of ${esc(dLab(r.k))} (${fmt(r.s)})${r.est?', estimated':''}`,x)};
+  h.push(vs(1,'Against yesterday'),vs(7,'Against 7 days ago'),vs(30,'Against 30 days ago'));
+  const yr=by[addD(T,-1)],pr=[];for(let i=2;i<=8;i++){const r=by[addD(T,-i)];if(r&&r.net!=null)pr.push(r.net)}
+  if(yr&&yr.net!=null&&pr.length>=3&&avg(pr)!==0){const a=avg(pr),p=(yr.net-a)/Math.abs(a)*100;h.push(tile("Yesterday's growth against your average",Math.abs(p)<.5?'About the same':Math.abs(p).toFixed(0)+'% '+(p>0?'higher':'lower'),`${sgn(yr.net)} yesterday, against ${sgn(a)} a day in the week before`,Math.abs(p)<.5?0:p))}
+  else h.push(tile("Yesterday's growth against your average",'—','Needs about a week of daily numbers'));
+  const a30=avgNet(30);
+  h.push(a30==null||!n?tile('Average daily growth','—','Needs a few days of daily numbers'):tile('Average daily growth',sgn(a30)+' a day',`${pctS(a30/n*100)} of your subscribers per day, last 30 days`,a30));
+  $('tiles').innerHTML=h.join('');
+}
+
+/* ---------- charts ---------- */
+function nice(mn,mx,c){if(mn===mx){const p=Math.max(1,Math.abs(mn)*.005);mn-=p;mx+=p}const raw=(mx-mn)/c,mg=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(x=>x*mg).find(x=>x>=raw);const lo=Math.floor(mn/st)*st,hi=Math.ceil(mx/st)*st,t=[];for(let v=lo;v<=hi+st/2;v+=st)t.push(Math.round(v*1e6)/1e6);return{lo,hi,t}}
+const tlab=(t,span)=>span<=2*864e5?tStr(t):new Date(t).toLocaleDateString(undefined,span<=400*864e5?{day:'numeric',month:'short'}:{month:'short',year:'numeric'});
+function linePts(){
+  const now=Date.now(),from=now-{'24h':864e5,'7d':6048e5,'30d':2592e6,'90d':7776e6,all:Infinity}[range],f=D.snaps.length?dk(D.snaps[0].t):'9999';
+  let p=rows.filter(r=>r.s!=null&&r.k<f).map(r=>({t:+pk(r.k)+864e5-1,y:r.s,k:r.k}));
+  p=p.concat(D.snaps.filter(s=>s.s!=null).map(s=>({t:s.t,y:s.s})));
+  if(cur&&cur.s!=null&&!cur.old)p.push({t:cur.t,y:cur.s});
+  return p.filter(x=>x.t>=from);
+}
+function drawLine(){
+  const s=$('lineSvg'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  lp=linePts();$('tip1').hidden=true;$('lineEmpty').hidden=lp.length>=2;if(lp.length<2){s.innerHTML='';lg=null;return}
+  let mn=Infinity,mx=-Infinity;for(const p of lp){mn=Math.min(mn,p.y);mx=Math.max(mx,p.y)}
+  const yt=nice(mn,mx,H<300?3:4),m={l:Math.max(...yt.t.map(v=>fmt(v).length))*7.2+16,r:W<520?14:28,t:18,b:30},t0=lp[0].t,t1=lp[lp.length-1].t,base=H-m.b;
+  const X=t=>m.l+(t-t0)/(t1-t0||1)*(W-m.l-m.r),Yv=v=>m.t+(yt.hi-v)/(yt.hi-yt.lo||1)*(base-m.t);
+  let g='';for(const v of yt.t){const y=Yv(v).toFixed(1);g+=`<line class="gl" x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l-8}" y="${+y+4}" text-anchor="end">${fmt(v)}</text>`}
+  const nt=W<520?2:5;for(let i=0;i<nt;i++){const t=t0+(t1-t0)*i/(nt-1);g+=`<text class="ax" x="${X(t).toFixed(1)}" y="${H-8}" text-anchor="${i===0?'start':i===nt-1?'end':'middle'}">${esc(tlab(t,t1-t0))}</text>`}
+  const d=lp.map((p,i)=>(i?'L':'M')+X(p.t).toFixed(1)+' '+Yv(p.y).toFixed(1)).join('');
+  g+=`<path class="area" d="${d}L${X(t1).toFixed(1)} ${base}L${m.l} ${base}Z"/><line class="bl" x1="${m.l}" x2="${W-m.r}" y1="${base}" y2="${base}"/><path class="ln" d="${d}"/>`;
+  const e=lp[lp.length-1];g+=`<circle class="end" r="5" cx="${X(e.t).toFixed(1)}" cy="${Yv(e.y).toFixed(1)}"/><g id="hov" style="display:none"><line class="xh" y1="${m.t}" y2="${base}"/><circle class="end" r="5"/></g>`;
+  s.innerHTML=g;lg={X,Yv,m,W,t0,t1};if(hovL)hoverLine(hovL);
+}
+function showTip(id,html,x,y,W){const t=$(id);t.innerHTML=html;t.hidden=false;const w=t.offsetWidth;t.style.left=Math.max(w/2+4,Math.min(W-w/2-4,x))+'px';t.style.top=Math.max(t.offsetHeight+16,y)+'px'}
+function hoverLine(e){
+  hovL={clientX:e.clientX};if(!lg)return;const s=$('lineSvg'),x=e.clientX-s.getBoundingClientRect().left,{X,Yv,m,W,t0,t1}=lg,t=t0+(x-m.l)/(W-m.l-m.r)*(t1-t0);
+  let lo=0,hi=lp.length-1;while(hi-lo>1){const md=(lo+hi)>>1;if(lp[md].t<t)lo=md;else hi=md}
+  const p=Math.abs(lp[lo].t-t)<=Math.abs(lp[hi].t-t)?lp[lo]:lp[hi],px=X(p.t),py=Yv(p.y),hv=s.querySelector('#hov');if(!hv)return;
+  hv.style.display='';const ln=hv.querySelector('line');ln.setAttribute('x1',px);ln.setAttribute('x2',px);const c=hv.querySelector('circle');c.setAttribute('cx',px);c.setAttribute('cy',py);
+  const when=p.k?pk(p.k).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'}):new Date(p.t).toLocaleString(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+  showTip('tip1',`<b>${esc(when)}</b><br>${fmt(p.y)} subscribers`,px,py,W);
+}
+function barData(){
+  const T=dk(Date.now());let r=rows.slice(-{'24h':14,'7d':14,'30d':30,'90d':90,all:1e6}[range]);while(r.length&&r[0].net==null)r.shift();
+  if(r.length<=120)return r.map(x=>({lab:x.k===T?'Today so far':pk(x.k).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}),net:x.net,g:x.g,l:x.l,est:x.est}));
+  const wk=r.length<=730,mp=new Map();
+  r.forEach((x,i)=>{const key=wk?'w'+Math.floor((r.length-1-i)/7):x.k.slice(0,7);let o=mp.get(key);if(!o){o={k0:x.k,net:null,g:null,l:null,est:false};mp.set(key,o)}if(x.net!=null)o.net=(o.net||0)+x.net;if(x.g!=null)o.g=(o.g||0)+x.g;if(x.l!=null)o.l=(o.l||0)+x.l;o.est=o.est||x.est});
+  return[...mp.values()].sort((a,b)=>a.k0<b.k0?-1:1).map(o=>({lab:wk?'Week of '+dLab(o.k0):pk(o.k0).toLocaleDateString(undefined,{month:'short',year:'numeric'}),net:o.net,g:o.g,l:o.l,est:o.est}));
+}
+function drawBars(){
+  const s=$('barSvg'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  bp=barData();$('tip2').hidden=true;const has=bp.some(b=>b.net!=null);$('barEmpty').hidden=has;if(!has){s.innerHTML='';bg=null;return}
+  let mn=0,mx=0;for(const b of bp)if(b.net!=null){mn=Math.min(mn,b.net);mx=Math.max(mx,b.net)}if(!mn&&!mx)mx=1;
+  const yt=nice(mn,mx,3),m={l:Math.max(...yt.t.map(v=>sgn(v).length))*7.2+16,r:12,t:12,b:28},bw=(W-m.l-m.r)/bp.length;
+  const Y=v=>m.t+(yt.hi-v)/(yt.hi-yt.lo)*(H-m.t-m.b),z=Y(0);
+  let g=`<rect id="bh" class="bh" y="${m.t}" height="${H-m.t-m.b}" width="${bw}" style="display:none"/>`;
+  for(const v of yt.t){const y=Y(v).toFixed(1);g+=`<line class="gl" x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${m.l-8}" y="${+y+4}" text-anchor="end">${sgn(v)}</text>`}
+  bp.forEach((b,i)=>{if(!b.net)return;const gap=bw>4?2:0,x=m.l+i*bw+gap/2,w=Math.max(1,bw-gap),y=Y(b.net),h=Math.abs(y-z),r=Math.min(4,w/2,h),q=b.net>0?1:-1;
+    g+=`<path class="${b.net>0?'bgn':'bls'}${b.est?' est':''}" d="M${x} ${z}V${y+q*r}Q${x} ${y} ${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+q*r}V${z}Z"/>`});
+  g+=`<line class="bl" x1="${m.l}" x2="${W-m.r}" y1="${z}" y2="${z}"/><text class="ax" x="${m.l}" y="${H-8}">${esc(bp[0].lab)}</text><text class="ax" x="${W-m.r}" y="${H-8}" text-anchor="end">${esc(bp[bp.length-1].lab)}</text>`;
+  s.innerHTML=g;bg={m,bw,Y,z,W};if(hovB)hoverBar(hovB);
+}
+function hoverBar(e){
+  hovB={clientX:e.clientX};if(!bg)return;const s=$('barSvg'),x=e.clientX-s.getBoundingClientRect().left,i=Math.floor((x-bg.m.l)/bg.bw),hb=s.querySelector('#bh');
+  if(i<0||i>=bp.length){$('tip2').hidden=true;if(hb)hb.style.display='none';return}
+  const b=bp[i],cx=bg.m.l+(i+.5)*bg.bw;if(hb){hb.style.display='';hb.setAttribute('x',bg.m.l+i*bg.bw)}
+  showTip('tip2',`<b>${esc(b.lab)}</b><br>${b.net==null?'No data':(b.est?'≈ ':'')+sgn(b.net)+' net'}${b.g!=null?`<br>+${fmt(b.g)} gained · −${fmt(b.l||0)} lost`:''}`,cx,b.net==null?bg.z:Math.min(bg.Y(b.net),bg.z),bg.W);
+}
+
+/* ---------- table, churn, log ---------- */
+function table(){
+  const T=dk(Date.now()),out=[];
+  for(let i=rows.length-1;i>=0&&out.length<31;i--){
+    const r=rows[i];if(r.s==null&&r.net==null)continue;
+    const p=rows[i-1],pc=r.net!=null&&p&&p.s?r.net/p.s*100:null,pr=[];for(let j=i-1;j>=Math.max(0,i-7);j--)if(rows[j].net!=null)pr.push(rows[j].net);
+    let vs=r.k===T?'Day not over':'—',vc='';if(r.k!==T&&r.net!=null&&pr.length>=3){const a=avg(pr);if(a){const x=(r.net-a)/Math.abs(a)*100;vs=Math.abs(x)<.5?'About the same':Math.abs(x).toFixed(0)+'% '+(x>0?'higher':'lower');vc=Math.abs(x)<.5?'':cls(x)}}
+    const e=r.est?'≈':'',lab=r.k===T?'Today so far':pk(r.k).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+    out.push(`<tr><td>${esc(lab)}</td><td>${fmt(r.s)}</td><td class="${cls(r.net)}">${r.net==null?'—':e+sgn(r.net)}</td><td class="${cls(pc)}">${pc==null?'—':e+pctS(pc)}</td><td class="${vc}">${vs}</td><td>${r.g==null?'—':'+'+fmt(r.g)}</td><td>${r.l==null?'—':'−'+fmt(r.l)}</td></tr>`);
+  }
+  $('tbody').innerHTML=out.length?out.join(''):'<tr><td colspan="7" class="none">Daily rows appear as history builds.</td></tr>';
+}
+function churn(){
+  const st=rows.filter(r=>r.g!=null&&r.l!=null).slice(-30),has=st.length>0;
+  $('churnTiles').hidden=!has;$('churnEmpty').hidden=has;$('churnSrc').textContent=has?'Source: your YouTube Studio export, latest '+st.length+' days.':'';if(!has)return;
+  const G=sum(st.map(r=>r.g)),L=sum(st.map(r=>r.l)),i0=rows.indexOf(st[0]),s0=i0>0?rows[i0-1].s:null,last=st[st.length-1];
+  const tile=(l,v,s)=>`<div class="tile"><div class="tl">${l}</div><div class="tv">${v}</div><div class="ts">${s}</div></div>`;
+  $('churnTiles').innerHTML=[
+    tile('Gained','+'+fmt(G),`over ${st.length} days to ${esc(dLab(last.k))}`),
+    tile('Lost','−'+fmt(L),`${fmt(L/st.length)} a day on average`),
+    tile('Lost for every 100 gained',G?String(Math.round(L/G*100)):'—','Lower is better; under 100 means you are growing'),
+    tile('Churn rate',s0?(L/s0*100).toFixed(2)+'%':'—',s0?`unsubscribes as a share of the ${fmt(s0)} you started with`:'Needs your total from before this period'),
+    tile('Daily churn',s0?(L/st.length/s0*100).toFixed(3)+'%':'—','of your subscribers lost on a typical day')
+  ].join('');
+}
+function logR(){
+  const L=D.log.slice(0,30),T=dk(Date.now());
+  $('log').innerHTML=L.length?L.map(x=>{const d=x.b-x.a;return`<li><span class="lt">${esc(dk(x.t)===T?tStr(x.t):dLab(dk(x.t))+', '+tStr(x.t))}</span><span>${fmt(x.a)} → ${fmt(x.b)}</span><b class="${cls(d)}">${sgn(d)}</b></li>`}).join(''):'<li class="none small">Changes show up here the moment your count moves.</li>';
+}
+
+/* ---------- Studio CSV ---------- */
+function parseCSV(t){const R=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);R.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);R.push(row)}return R}
+function normDate(s){s=String(s||'').trim();const m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+pad(+m[2])+'-'+pad(+m[3]);if(!/\d{4}/.test(s))return null;const d=new Date(s);return isNaN(d)?null:dk(d)}
+function importStudio(text){
+  const R=parseCSV(text.replace(/^﻿/,'')),hi=R.findIndex(r=>r.some(c=>/^\s*(date|day)\s*$/i.test(c)));
+  if(hi<0)throw new Error('No Date column in that file. Export the Date tab from Studio Advanced mode.');
+  const H=R[hi].map(c=>c.trim().toLowerCase()),di=H.findIndex(c=>c==='date'||c==='day'),gi=H.findIndex(c=>/gained/.test(c)),li=H.findIndex(c=>/lost/.test(c)),ni=H.findIndex(c=>/subscriber/.test(c)&&!/gained|lost/.test(c));
+  if(gi<0&&li<0&&ni<0)throw new Error('No subscriber columns in that file. Add Subscribers, Subscribers gained and Subscribers lost as metrics.');
+  const num=(r,i)=>{if(i<0)return null;const v=parseFloat(String(r[i]||'').replace(/−/g,'-').replace(/[^\d.\-]/g,''));return isNaN(v)?null:v},out={};
+  for(const r of R.slice(hi+1)){const k=normDate(r[di]);if(!k)continue;const o=out[k]||(out[k]={g:null,l:null,net:null});for(const[f,i]of[['g',gi],['l',li],['net',ni]]){const v=num(r,i);if(v!=null)o[f]=(o[f]||0)+v}}
+  for(const k in out){const o=out[k];if(o.net==null&&o.g!=null&&o.l!=null)o.net=o.g-o.l}
+  return out;
+}
+const dmsg=t=>{$('dataMsg').textContent=t};
+
+/* ---------- demo ---------- */
+function makeDemo(){
+  let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647,now=Date.now(),T=dk(now),studio={},spike={18:420,17:260,16:150,15:80};
+  for(let i=150;i>=1;i--){const k=addD(T,-i),w=pk(k).getDay(),g=Math.round(58+28*Math.sin(i/11)+(w===0||w===6?24:0)+rnd()*30+(spike[i]||0)),l=Math.round(g*(.15+rnd()*.12));studio[k]={g,l,net:g-l}}
+  const c0=52384,m0=+pk(T),tg=Math.round(66*dayFrac()),yEnd=c0-tg,yNet=studio[addD(T,-1)].net,snaps=[];let v=4818230;
+  for(let t=now-26*36e5;t<now;t+=6e5){snaps.push({t,s:Math.round(t<m0?yEnd-yNet*(m0-t)/864e5:yEnd+tg*(t-m0)/(now-m0)),v:Math.round(4818230-(now-t)/36e5*1900),n:212})}
+  return{D:{ch:{id:'demo',title:'Demo channel',handle:'@demo-channel',thumb:''},snaps,studio,log:[]},cur:{t:now,s:c0,v,n:212}};
+}
+function startDemo(){
+  demo=true;clearTimeout(timer);const x=makeDemo();D=x.D;cur=null;$('demoBar').hidden=false;$('setup').hidden=true;$('err').hidden=true;ingest(x.cur);window.scrollTo({top:0,behavior:'smooth'});
+  clearInterval(demoTimer);demoTimer=setInterval(()=>{const r=Math.random(),ds=r<.5?0:r<.9?1+Math.floor(Math.random()*3):-1;ingest({t:Date.now(),s:cur.s+ds,v:cur.v+Math.floor(Math.random()*45),n:cur.n})},2500);
+}
+function stopDemo(){if(!demo)return;demo=false;clearInterval(demoTimer);$('demoBar').hidden=true;D=cfg.id?load(cfg.id):blank();cur=lastCur();render()}
+
+/* ---------- wiring ---------- */
+const quota=()=>{$('quota').textContent=`Checking every ${+$('fInt').value>=60?(+$('fInt').value/60)+' min':$('fInt').value+' seconds'} uses about ${fmt(Math.ceil(86400/+$('fInt').value))} of your 10,000 free API units a day.`};
+$('fCh').value=cfg.ch;$('fKey').value=cfg.key;$('fInt').value=String([15,30,60,300].includes(+cfg.int)?cfg.int:60);quota();
+$('fInt').addEventListener('change',quota);
+$('cfgForm').addEventListener('submit',e=>{
+  e.preventDefault();const k=$('fKey').value.trim(),c=$('fCh').value.trim();
+  if(!k||!c){$('err').textContent='Add both your channel and an API key.';$('err').hidden=false;return}
+  const changed=c!==cfg.ch;cfg=Object.assign(cfg,{key:k,ch:c,int:+$('fInt').value});if(changed)cfg.id='';LS.set('lsc:cfg',cfg);
+  stopDemo();if(changed){D=blank();cur=null}paused=false;lastFetch=0;$('setup').hidden=true;window.scrollTo({top:0,behavior:'smooth'});render();tick();
+});
+$('setupBtn').addEventListener('click',()=>{const s=$('setup');s.hidden=!s.hidden;if(!s.hidden)s.scrollIntoView({behavior:'smooth',block:'start'})});
+$('demoBtn').addEventListener('click',startDemo);
+$('demoExit').addEventListener('click',()=>{stopDemo();$('setup').hidden=false;$('setup').scrollIntoView({behavior:'smooth'});tick()});
+$('pauseBtn').addEventListener('click',()=>{paused=!paused;if(paused)clearTimeout(timer);else tick();head()});
+for(const b of document.querySelectorAll('#range button')){b.setAttribute('aria-pressed',b.dataset.r===range);b.addEventListener('click',()=>{range=b.dataset.r;LS.set('lsc:range',range);for(const o of document.querySelectorAll('#range button'))o.setAttribute('aria-pressed',o.dataset.r===range);drawLine();drawBars()})}
+const ls=$('lineSvg'),bs=$('barSvg');
+ls.addEventListener('pointermove',hoverLine);ls.addEventListener('pointerdown',hoverLine);ls.addEventListener('pointerleave',()=>{hovL=null;$('tip1').hidden=true;const h=ls.querySelector('#hov');if(h)h.style.display='none'});
+bs.addEventListener('pointermove',hoverBar);bs.addEventListener('pointerdown',hoverBar);bs.addEventListener('pointerleave',()=>{hovB=null;$('tip2').hidden=true;const h=bs.querySelector('#bh');if(h)h.style.display='none'});
+$('csvIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(demo){dmsg('Leave demo mode first, so the import is saved with your channel.');return}
+  if(!D.ch){dmsg('Connect your channel first, so the import is saved with it.');return}
+  try{const o=importStudio(await f.text()),n=Object.keys(o).length;if(!n)throw new Error('No daily rows found in that file.');Object.assign(D.studio,o);store();render();dmsg(`Imported ${fmt(n)} days of Studio data.`)}catch(err){dmsg(err.message)}
+});
+$('expBtn').addEventListener('click',()=>{if(!D.ch||demo){dmsg('Nothing to back up yet.');return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'live-subscriber-count',v:1,D})],{type:'application/json'}));a.download='subscriber-history-'+dk(Date.now())+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);dmsg('Backup downloaded.')});
+$('bakIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text()),x=j.D||j;if(!x||!x.ch||!Array.isArray(x.snaps))throw new Error();stopDemo();D=Object.assign(blank(),x);cfg.id=D.ch.id;LS.set('lsc:cfg',cfg);store();cur=lastCur();render();dmsg('Backup restored: '+fmt(D.snaps.length)+' saved points.')}
+  catch(err){dmsg("That file isn't a backup from this page.")}
+});
+$('clrBtn').addEventListener('click',()=>{
+  const b=$('clrBtn');if(Date.now()-clrArm>4000){clrArm=Date.now();b.textContent='Tap again to clear';setTimeout(()=>{b.textContent='Clear history'},4000);return}
+  clrArm=0;b.textContent='Clear history';if(demo){dmsg("Demo data isn't saved, so there's nothing to clear.");return}
+  D=Object.assign(blank(),{ch:D.ch});if(cur&&cur.old)cur=null;store();render();dmsg('History cleared.');
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!demo&&!paused&&cfg.key&&Date.now()>=nextAt)tick()});
+setInterval(()=>{
+  let t;if(demo)t='Demo · simulated live updates';else if(!cfg.key||!cfg.ch)t='Not connected';else if(paused)t='Paused';else if(errOn)t='Connection problem · retrying';
+  else if(lastFetch){const a=Math.round((Date.now()-lastFetch)/1000);t=`Live · updated ${a<60?a+'s':Math.round(a/60)+' min'} ago · next in ${Math.max(0,Math.round((nextAt-Date.now())/1000))}s`}else t='Connecting…';
+  $('stat').textContent=t;$('dot').className='dot'+(demo||(cfg.key&&!paused&&!errOn&&lastFetch)?' on':'');
+},1000);
+new ResizeObserver(()=>{drawLine();drawBars();fitOdo()}).observe(document.body);
+
+render();
+if(cfg.key&&cfg.ch)tick();else $('setup').hidden=false;
+}
+</script>
+</body>
+</html>
